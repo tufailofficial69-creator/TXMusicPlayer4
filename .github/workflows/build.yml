@@ -1,0 +1,77 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract Latest ZIP File
+        run: |
+          ZIP_FILE="$(find . -maxdepth 1 -type f -name '*.zip' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)"
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No ZIP file found!"
+            exit 1
+          fi
+
+          echo "Extracting: $ZIP_FILE"
+          unzip -qo "$ZIP_FILE"
+
+          if [ ! -f "TXMusicPlayer/settings.gradle.kts" ]; then
+            echo "ERROR: TXMusicPlayer project not found!"
+            find . -maxdepth 3 -type f | head -100
+            exit 1
+          fi
+
+          echo "Project extracted successfully!"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Check Project Files
+        working-directory: TXMusicPlayer
+        run: |
+          echo "Checking Android project..."
+          ls -la
+          echo "Checking App directory..."
+          ls -la app
+
+      - name: Build Debug APK
+        working-directory: TXMusicPlayer
+        run: |
+          gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK
+        run: |
+          APK="TXMusicPlayer/app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK file was not generated!"
+            exit 1
+          fi
+
+          echo "APK BUILD SUCCESSFUL!"
+          ls -lh "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TX-Music-Player-APK
+          path: TXMusicPlayer/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
